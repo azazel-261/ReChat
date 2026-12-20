@@ -15,7 +15,7 @@ pub fn take_user_input(allocator: std.mem.Allocator, io: std.Io) ![] u8 {
 pub fn main(init: std.process.Init) !void {
     default_allocator = std.heap.page_allocator;
 
-    std.debug.print("Welcome to the ReChat client v0.0000000001\n\n", .{});
+    std.debug.print("Welcome to the ReChat client v0.0.1\n\n", .{});
 
     std.debug.print("Please, provide the target server address:\n> ", .{});
     const addr = try take_user_input(default_allocator, init.io);

@@ -1,7 +1,7 @@
 const std = @import("std");
 const json = std.json;
 
-const SerializationError = error{ MalformedData };
+pub const SerializationError = error{ MalformedData };
 
 pub const RegisterPayload = struct {
     username: []u8,
@@ -31,8 +31,17 @@ pub const MsgBroadcastPayload = struct {
 
 pub const AcknowledgePayload = struct {};
 
+pub const ErrorPayload = struct {
+    description: []u8,
+
+    pub fn deinit(self: *ErrorPayload, allocator: std.mem.Allocator) void {
+        allocator.free(self.description);
+    }
+};
+
 pub const ExchangePayload = union(enum) {
     acknowledge: AcknowledgePayload,
+    err: ErrorPayload,
     register: RegisterPayload,
     msg_create: MsgCreatePayload,
     msg_broadcast: MsgBroadcastPayload,
@@ -40,9 +49,10 @@ pub const ExchangePayload = union(enum) {
     pub fn deinit(self: *ExchangePayload, allocator: std.mem.Allocator) void {
         switch (self.*) {
             .acknowledge => {},
-            .register => |reg| reg.deinit(allocator),
-            .msg_create => |msgc| msgc.deinit(allocator),
-            .msg_broadcast => |msgb| msgb.deinit(allocator)
+            .register => |*reg| reg.*.deinit(allocator),
+            .msg_create => |*msgc| msgc.*.deinit(allocator),
+            .msg_broadcast => |*msgb| msgb.*.deinit(allocator),
+            .err => |*err| err.*.deinit(allocator)
         }
     }
 };
@@ -54,7 +64,7 @@ pub const DataExchange = struct {
         return json.Stringify.valueAlloc(allocator, self.*, .{});
     }
     pub fn deserialize(allocator: std.mem.Allocator, data: []u8) SerializationError!DataExchange {
-        return (json.parseFromSlice(DataExchange, allocator,  data, .{}) catch return SerializationError.MalformedData).value;
+        return (json.parseFromSliceLeaky(DataExchange, allocator,  data, .{}) catch return SerializationError.MalformedData);
     }
 
     pub fn deinit(self: *DataExchange, allocator: std.mem.Allocator) void {

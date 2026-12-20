@@ -1,4 +1,6 @@
 const std = @import("std");
+const server_context = @import("context.zig");
+const base = @import("RCBase");
 
 pub const UserData = struct {
     username: []u8,
@@ -11,42 +13,163 @@ pub const UserData = struct {
 pub const Connection = struct {
     stream: std.Io.net.Stream,
     
-    stream_reader: std.Io.Reader,
-    stream_writer: std.Io.Writer,
+    stream_reader: std.Io.net.Stream.Reader,
+    stream_writer: std.Io.net.Stream.Writer,
 
+    active: bool = true,
     userdata: ?UserData,
 
     pub fn init(allocator: std.mem.Allocator, io: std.Io, stream: std.Io.net.Stream) !Connection {
         const reader_buf = try allocator.alloc(u8, 1024);
         const writer_buf = try allocator.alloc(u8, 1024);
 
-        const reader = stream.reader(io, reader_buf).interface;
-        const writer = stream.writer(io, writer_buf).interface;
-
         return .{
             .stream = stream,
-            .stream_reader = reader,
-            .stream_writer = writer,
+            .stream_reader = stream.reader(io, reader_buf),
+            .stream_writer = stream.writer(io, writer_buf),
             .userdata = null
         };
     }
 
+    pub fn transmit(self: *Connection, allocator: std.mem.Allocator, data: base.types.DataExchange) !void {
+        const str = try data.serialize(allocator);
+        defer allocator.free(str);
+        
+        _ = try self.stream_writer.interface.write(str);
+        _ = try self.stream_writer.interface.write("\x00");
+        try self.stream_writer.interface.flush();
+    }
+
     pub fn deinit(self: *Connection, allocator: std.mem.Allocator, io: std.Io) void {
         self.stream.close(io);
-        
-        allocator.free(self.stream_reader.buffer);
-        allocator.free(self.stream_writer.buffer);
+        allocator.free(self.stream_reader.interface.buffer);
+        allocator.free(self.stream_writer.interface.buffer);
 
-        self.userdata.deinit(allocator);
+        if(self.userdata) |*d|
+        {
+            d.*.deinit(allocator);
+        }
     }
 };
 
 pub const ConnectionThread = struct {
     thread: std.Thread,
-    data: Connection
+    data: *Connection,
+
+    pub fn deinit(self: *ConnectionThread, allocator: std.mem.Allocator, io: std.Io) void {
+        self.data.deinit(allocator, io);
+        allocator.destroy(self.data);
+    }
 };
 
-pub fn connection_handler_thread(conn: Connection) !void {
-    _ = conn;
-    std.debug.print("Accepted new connection\n", .{});
+pub const ExchangeError = error{
+    AlreadyRegistered,
+    MissingRegistration
+};
+
+pub fn handle_message_create(msg: base.types.MsgCreatePayload, allocator: std.mem.Allocator, io: std.Io, conn: *Connection, context: *server_context.ServerContext) !void {
+    if(conn.userdata) |user| {
+        const message: base.types.Message = .{
+            .author = user.username,
+            .message = msg.message
+        };
+        context.server.?.broadcast_message(allocator, io, message);
+    } else return ExchangeError.MissingRegistration;
+}
+
+pub fn handle_incoming_data(data: []u8, allocator: std.mem.Allocator, conn: *Connection, io: std.Io, context: *server_context.ServerContext) !void {
+    var exchange = try base.types.DataExchange.deserialize(allocator, data);
+    defer exchange.deinit(allocator);
+    const payload = exchange.payload;
+
+    switch (payload) {
+        .acknowledge => {},
+        .register => |reg| {
+            if(conn.userdata) |_| return ExchangeError.AlreadyRegistered;
+            conn.userdata = .{
+                .username = try allocator.dupe(u8, reg.username)
+            };
+            var buffer: [1024]u8 = undefined;
+            const msg = std.mem.print(&buffer, "User {s} connected", .{reg.username}) catch return;
+            const message: base.types.Message = .{
+                .author = @constCast("server"),
+                .message = msg
+            };
+            context.server.?.broadcast_message(allocator, io, message);
+        },
+        .msg_create => |msg| {
+            try handle_message_create(msg, allocator, io, conn, context);
+        },
+        .msg_broadcast => {},
+        .err => {}
+    }
+}
+
+pub fn connection_handler_thread(allocator: std.mem.Allocator, conn: *Connection, io: std.Io, context: *server_context.ServerContext) void {
+    var reader = &conn.stream_reader.interface;
+    
+    while(conn.*.active) {
+        var allocating: std.Io.Writer.Allocating = .init(allocator);
+        defer allocating.deinit();
+
+        _ = reader.streamDelimiter(&allocating.writer, 0) catch break;
+        reader.toss(1);
+        
+        const received_data: []u8 = allocating.written();
+
+        if(handle_incoming_data(received_data, allocator, conn, io, context)) |_| {
+            conn.transmit(allocator, .{ .payload = .{ .acknowledge = .{} }}) catch break;
+        } else |err| {
+            switch (err) {
+                base.types.SerializationError.MalformedData => {
+                    conn.transmit(allocator, .{
+                        .payload = .{
+                            .err = .{
+                                .description = @constCast("Serialization error: malformed header")
+                            }
+                        }
+                    }) catch break;
+                },
+                ExchangeError.AlreadyRegistered => {
+                    conn.transmit(allocator, .{
+                        .payload = .{
+                            .err = .{
+                                .description = @constCast("Data exchange error: user attempted to register twice")
+                            }
+                        }
+                    }) catch break;
+                },
+                ExchangeError.MissingRegistration => {
+                    conn.transmit(allocator, .{
+                        .payload = .{
+                            .err = .{
+                                .description = @constCast("No REG packet provided")
+                            }
+                        }
+                    }) catch break;
+                },
+                else => {
+                    conn.transmit(allocator, .{
+                        .payload = .{
+                            .err = .{
+                                .description = @constCast("Internal server error")
+                            }
+                        }
+                    }) catch break;
+                    break;
+                }
+            }
+        }
+    }
+
+    if(conn.userdata) |usr| {
+        var buffer: [1024]u8 = undefined;
+        const msg = std.mem.print(&buffer, "User {s} disconnected!", .{usr.username}) catch return;
+        const message: base.types.Message = .{
+            .author = @constCast("server"),
+            .message = msg
+        };
+        context.server.?.broadcast_message(allocator, io, message);
+    }
+    conn.*.active = false;
 }

@@ -6,7 +6,7 @@ const context = @import("context.zig");
 var allocator: std.mem.Allocator = undefined;
 
 pub fn main(init: std.process.Init) !void {
-    allocator = init.gpa;
+    allocator = std.heap.page_allocator;
     const port: u16 = 4004;
 
     const address = try net.IpAddress.parseIp4("127.0.0.1", port);

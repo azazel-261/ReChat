@@ -31,6 +31,8 @@ pub const MsgBroadcastPayload = struct {
 
 pub const AcknowledgePayload = struct {};
 
+pub const HeartbeatPayload = struct {};
+
 pub const ErrorPayload = struct {
     description: []u8,
 
@@ -40,6 +42,7 @@ pub const ErrorPayload = struct {
 };
 
 pub const ExchangePayload = union(enum) {
+    heartbeat: HeartbeatPayload,
     acknowledge: AcknowledgePayload,
     err: ErrorPayload,
     register: RegisterPayload,
@@ -49,6 +52,7 @@ pub const ExchangePayload = union(enum) {
     pub fn deinit(self: *ExchangePayload, allocator: std.mem.Allocator) void {
         switch (self.*) {
             .acknowledge => {},
+            .heartbeat => {},
             .register => |*reg| reg.*.deinit(allocator),
             .msg_create => |*msgc| msgc.*.deinit(allocator),
             .msg_broadcast => |*msgb| msgb.*.deinit(allocator),

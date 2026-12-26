@@ -83,7 +83,12 @@ pub fn handle_incoming_data(data: []u8, allocator: std.mem.Allocator, conn: *Con
     const payload = exchange.payload;
 
     switch (payload) {
-        .acknowledge => {},
+        .heartbeat => {
+            const reply: base.types.DataExchange = .{
+                .payload = .{ .heartbeat = .{} }
+            };
+            conn.transmit(allocator, reply) catch return;
+        },
         .register => |reg| {
             if(conn.userdata) |_| return ExchangeError.AlreadyRegistered;
             conn.userdata = .{
@@ -100,8 +105,7 @@ pub fn handle_incoming_data(data: []u8, allocator: std.mem.Allocator, conn: *Con
         .msg_create => |msg| {
             try handle_message_create(msg, allocator, io, conn, context);
         },
-        .msg_broadcast => {},
-        .err => {}
+        else => {}
     }
 }
 

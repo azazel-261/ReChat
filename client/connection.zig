@@ -37,6 +37,17 @@ pub const Connection = struct {
         allocator.free(self.reader.interface.buffer);
         allocator.free(self.writer.interface.buffer);
     }
+
+    pub fn from_str(allocator: std.mem.Allocator, io: std.Io, ip_str: []const u8, port_str: []const u8) !Connection {
+        const port = std.fmt.parseInt(u16, port_str, 10) catch return error.InvalidPort;
+        const ip = std.Io.net.IpAddress.parse(ip_str, port) catch return error.InvalidIP;
+
+        const stream = try ip.connect(io, .{
+            .mode = .stream
+        });
+
+        return try init(allocator, io, stream);
+    }
 };
 
 pub fn handle_incoming_data(data: []u8, allocator: std.mem.Allocator, io: std.Io) !void {
@@ -45,15 +56,13 @@ pub fn handle_incoming_data(data: []u8, allocator: std.mem.Allocator, io: std.Io
 
     main.stdout_lock.lock(io) catch return;
     switch (exchange.payload) {
-        .acknowledge => {},
         .err => |err| {
             std.debug.print("Server returned error: {s}\n", .{err.description});
         },
-        .msg_create => {},
-        .register => {},
         .msg_broadcast => |msg| {
             std.debug.print("<{s}> {s}\n", .{msg.author, msg.message});
-        }
+        },
+        else => {}
     }
     main.stdout_lock.unlock(io);
 } 

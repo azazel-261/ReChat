@@ -3,6 +3,8 @@ const std = @import("std");
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+
+    const dvui_dep = b.dependency("dvui", .{ .target = target, .optimize = optimize, .backend = .raylib });
     
     const mod = b.addModule("RCBase", .{
         .root_source_file = b.path("base/root.zig"),
@@ -20,6 +22,9 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
+
+    client_exe.root_module.addImport("dvui", dvui_dep.module("dvui_raylib"));
+
     const server_exe = b.addExecutable(.{
        .name = "RCServer",
        .root_module = b.createModule(.{

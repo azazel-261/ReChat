@@ -78,5 +78,10 @@ pub const DataExchange = struct {
 
 pub const Message = struct {
     author: []u8,
-    message: []u8
+    message: []u8,
+
+    pub fn deinit(self: *const Message, allocator: std.mem.Allocator) void {
+        allocator.free(self.author);
+        allocator.free(self.message);
+    }
 };

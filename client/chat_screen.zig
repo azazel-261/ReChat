@@ -6,10 +6,12 @@ const connection = @import("connection.zig");
 
 pub const ChatScreenContext = struct {
     messages: std.ArrayList(base.types.Message),
+    messages_lock: std.Io.Mutex = .init,
+    conn_active: bool = true,
 
     pub fn init(allocator: std.mem.Allocator) !ChatScreenContext {
         return .{
-            .messages = std.ArrayList(base.types.Message).initCapacity(allocator, 0)
+            .messages = try std.ArrayList(base.types.Message).initCapacity(allocator, 0)
         };
     }
     pub fn deinit(self: *ChatScreenContext, allocator: std.mem.Allocator) void {
@@ -18,6 +20,8 @@ pub const ChatScreenContext = struct {
 };
 
 pub fn chat_screen() ?dvui.App.Result {
+    const ctx = ui.get_app_context();
+
     const main = dvui.box(@src(), .{
         .dir = .vertical
     }, .{
@@ -36,47 +40,107 @@ pub fn chat_screen() ?dvui.App.Result {
     const message_container = dvui.scrollArea(@src(), .{}, .{
         .expand = .both
     });
-    message_box(.{
-        .author = @constCast("zya"),
-        .message = @constCast("hello")
-    });
+    ctx.state_ctx.chatScreenCtx.messages_lock.lock(dvui.App.main_init.?.io) catch {};
+    for(ctx.state_ctx.chatScreenCtx.messages.items, 0..) |msg, i| {
+        message_box(msg, i);
+    }
+    ctx.state_ctx.chatScreenCtx.messages_lock.unlock(dvui.App.main_init.?.io);
     message_container.deinit();
 
     const message_entry = dvui.textEntry(@src(), .{
         .multiline = true,
         .placeholder = "Write a message...",
         .scroll_vertical = true,
-        .break_lines = true
+        .break_lines = true,
     }, .{
         .expand = .horizontal,
-        .gravity_y = 1,
-        .max_size_content = .height(100)
+        .max_size_content = .height(100),
     });
-    const message = message_entry.textGet();
-    _ = message;
+    const entry_id = message_entry.data().id;
+
+    if(dvui.dataGet(null, entry_id, "send", bool) == true) {
+        msg_send: {
+            if(message_entry.getText().len == 0) { break :msg_send; }
+            
+            const message = ctx.allocator.dupe(u8, message_entry.getText()) catch break :msg_send;
+            defer ctx.allocator.free(message);
+
+            message_entry.textSet("", false);
+            ctx.conn.?.transmit(ctx.allocator, .{ 
+                .payload = .{ .msg_create = .{ .message = message } } 
+            }) catch break :msg_send;
+        }
+    }
+
     message_entry.deinit();
+
+    if(dvui.button(@src(), "Send", .{}, .{
+        .expand = .horizontal
+    })) {
+        dvui.dataSet(null, entry_id, "send", true);
+        dvui.refresh(null, @src(), null);
+    } else {
+        dvui.dataSet(null, entry_id, "send", false);   
+    }
     
     return .ok;
 }
 
-fn message_box(message: base.types.Message) void {
+fn message_box(message: base.types.Message, index: usize) void {
     const container = dvui.box(@src(), .{}, .{
         .expand = .horizontal,
         .color_border = .fromHex("#5757cf"),
         .border = .all(1),
-        .margin = .all(5)
+        .corners = .round(3),
+        .margin = .all(5),
+        .id_extra = index
     });
-
-    dvui.label(@src(), "{s}", .{message.author}, .{});
-    dvui.label(@src(), "{s}", .{message.message}, .{});
-
     defer container.deinit();
+
+    dvui.label(@src(), "{s}", .{message.author}, .{
+        .font = .{ .weight = .bold },
+        .id_extra = index
+    });
+    dvui.label(@src(), "{s}", .{message.message}, .{
+        .id_extra = index
+    });
 }
 
-pub fn ui_handle_incoming_data() !void {
+pub fn ui_handle_incoming_data(data: []u8) !void {
+    const ctx = ui.get_app_context();
+    const exch = try base.types.DataExchange.deserialize(ctx.allocator, data);
+    defer exch.deinit(ctx.allocator);
 
+    switch (exch.payload) {
+        .msg_broadcast => |msg| {
+            ctx.state_ctx.chatScreenCtx.messages_lock.lock(dvui.App.main_init.?.io) catch {};
+            try ctx.state_ctx.chatScreenCtx.messages.append(ctx.allocator, .{
+                .author = try ctx.allocator.dupe(u8, msg.author),
+                .message = try ctx.allocator.dupe(u8, msg.message)
+            });
+            ctx.state_ctx.chatScreenCtx.messages_lock.unlock(dvui.App.main_init.?.io);
+        },
+        else => {}
+    }
 }
 
 pub fn ui_listener_thread() void {
+    const ctx = ui.get_app_context();
+    var reader = &ctx.conn.?.reader.interface;
 
+    while(ctx.state_ctx.chatScreenCtx.conn_active) {
+        var allocating: std.Io.Writer.Allocating = .init(ctx.allocator);
+        defer allocating.deinit();
+
+        _ = reader.streamDelimiter(&allocating.writer, 0) catch break;
+        reader.toss(1);
+
+        const data = allocating.written();
+
+        ui_handle_incoming_data(data) catch |err| {
+            dvui.log.warn("Error handling server packet: {}", .{err});
+        };
+    }
+
+    ctx.state_ctx.chatScreenCtx.conn_active = false;
 }

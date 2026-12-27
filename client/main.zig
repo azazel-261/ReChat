@@ -7,28 +7,23 @@ const dvui = @import("dvui");
 
 pub var allocator: std.mem.Allocator = undefined;
 
-pub const dvui_app: dvui.App = .{
-    .config = .{
-        .options = .{
-            .size = .{ .w = 400.0, .h = 600.0 },
-            .min_size = .{ .w = 400.0, .h = 600.0 },
+pub const dvui_app: dvui.App = .{ .config = .{
+    .options = .{
+        .size = .{ .w = 400.0, .h = 600.0 },
+        .min_size = .{ .w = 400.0, .h = 600.0 },
 
-            .title = "ReChat client",
-            .app = "ReChatClientUI",
-            .org = "org.zya.rechat",
-        },
+        .title = "ReChat client",
+        .app = "ReChatClientUI",
+        .org = "org.zya.rechat",
     },
-    .frameFn = app_frame,
-    .initFn = app_init,
-    .deinitFn = app_deinit
-};
+}, .frameFn = app_frame, .initFn = app_init, .deinitFn = app_deinit };
 
 pub const main = dvui.App.main;
 pub const panic = dvui.App.panic;
 
 pub const std_options: std.Options = .{
     .logFn = dvui.App.logFn,
-    
+
     .log_scope_levels = &.{.{
         .scope = .scope,
         .level = .debug,
@@ -47,19 +42,14 @@ pub fn app_deinit(win: *dvui.Window) void {
 }
 
 pub fn app_frame() !dvui.App.Result {
-    const bg = dvui.box(@src(), .{}, .{
-        .expand = .both,
-        .background = true
-    });
+    const bg = dvui.box(@src(), .{}, .{ .expand = .both, .background = true });
     defer bg.deinit();
-    
-    if(
-        switch (ui.get_app_context().state) {
-            .CONNECT => ui.connect_screen.connect_screen(),
-            .LOGIN => ui.login_screen.login_screen(),
-            .CHAT => ui.chat_screen.chat_screen()
-        }
-    ) |res| {
+
+    if (switch (ui.get_app_context().state) {
+        .CONNECT => ui.connect_screen.connect_screen(),
+        .LOGIN => ui.register_screen.register_screen(),
+        .CHAT => ui.chat_screen.chat_screen(),
+    }) |res| {
         return res;
     }
     return .ok;

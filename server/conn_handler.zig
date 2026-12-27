@@ -97,6 +97,7 @@ pub fn handle_incoming_data(data: []u8, allocator: std.mem.Allocator, conn: *Con
             conn.userdata = .{
                 .username = try allocator.dupe(u8, reg.username)
             };
+            conn.transmit(allocator, .{ .payload = .{ .acknowledge = .{} }}) catch return;
             var buffer: [1024]u8 = undefined;
             const msg = std.mem.print(&buffer, "User {s} connected", .{reg.username}) catch return;
             const message: base.types.Message = .{
@@ -104,7 +105,6 @@ pub fn handle_incoming_data(data: []u8, allocator: std.mem.Allocator, conn: *Con
                 .message = msg
             };
             context.server.?.broadcast_message(allocator, io, message);
-            conn.transmit(allocator, .{ .payload = .{ .acknowledge = .{} }}) catch return;
         },
         .msg_create => |msg| {
             try handle_message_create(msg, allocator, io, conn, context);

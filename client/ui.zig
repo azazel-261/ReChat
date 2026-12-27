@@ -3,6 +3,8 @@ const dvui = @import("dvui");
 const connection = @import("connection.zig");
 
 pub const connect_screen = @import("connect_screen.zig");
+pub const login_screen = @import("login_screen.zig");
+pub const chat_screen = @import("chat_screen.zig");
 
 const AppState = enum {
     CONNECT,
@@ -12,7 +14,8 @@ const AppState = enum {
 
 const StateContext = union {
     none: void,
-    connectScreenContext: connect_screen.ConnectScreenContext
+    connectScreenContext: connect_screen.ConnectScreenContext,
+    loginScreenContext: login_screen.LoginScreenContext
 };
 
 const AppContext = struct {

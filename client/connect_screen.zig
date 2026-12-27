@@ -80,8 +80,10 @@ pub fn connect_screen() ?dvui.App.Result {
             if(connection.test_connection(ctx.allocator, dvui.App.main_init.?.io, @constCast(conn), 500)) {
                 ctx.*.conn = conn.*;
                 dvui.log.info("Connection init", .{});
-                ctx.*.state_ctx = .{ .none = {} };
+                ctx.*.state_ctx = .{ .loginScreenContext = .{} };
                 ctx.*.state = .LOGIN;
+                dvui.refresh(null, @src(), null);
+                return .ok;
             } else {
                 conn.*.deinit(ctx.allocator, dvui.App.main_init.?.io);
                 ctx.*.state_ctx.connectScreenContext.error_msg = "Connection refused heartbeat";

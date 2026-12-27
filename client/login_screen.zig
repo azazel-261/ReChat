@@ -15,7 +15,9 @@ pub fn login_screen() ?dvui.App.Result {
     defer main.deinit();
 
     dvui.labelNoFmt(@src(), "Name:", .{}, .{});
-    const name_entry = dvui.textEntry(@src(), .{}, .{ .expand = .horizontal, .label = .{ .text = "Name" }, .color_border = if (ctx.state_ctx.loginScreenContext.name_error) .fromHex("#FF0000") else null });
+    const name_entry = dvui.textEntry(@src(), .{
+        .placeholder = "Username"
+    }, .{ .expand = .horizontal, .label = .{ .text = "Name" }, .color_border = if (ctx.state_ctx.loginScreenContext.name_error) .fromHex("#FF0000") else null });
 
     const username = name_entry.textGet();
 

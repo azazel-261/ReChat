@@ -28,10 +28,10 @@ pub fn connect_screen() ?dvui.App.Result {
     defer main.deinit();
     dvui.labelNoFmt(@src(), "Server IP address: ", .{}, .{});
     const ip_entry = dvui.textEntry(@src(), .{
-        .scroll_vertical = false
+        .scroll_vertical = false,
+        .placeholder = "Ip (e.g. 127.0.0.1)"
     }, .{
         .expand = .horizontal,
-        .label = .{ .text = "IP address" },
         .color_border = if (ctx.state_ctx.connectScreenContext.ip_error) .{ .color = .fromHex("#FF0000") } else null
     });
     const ip = ip_entry.textGet();
@@ -39,10 +39,10 @@ pub fn connect_screen() ?dvui.App.Result {
 
     dvui.labelNoFmt(@src(), "Port: ", .{}, .{});
     const port_entry = dvui.textEntry(@src(), .{
-        .scroll_vertical = false
+        .scroll_vertical = false,
+        .placeholder = "Port (e.g. 4004)"
     }, .{
         .expand = .horizontal,
-        .label = .{ .text = "IP address" },
         .color_border = if (ctx.state_ctx.connectScreenContext.port_error) .{ .color = .fromHex("#FF0000") } else null
     });
     const port = port_entry.textGet();
@@ -51,8 +51,11 @@ pub fn connect_screen() ?dvui.App.Result {
     if(ctx.state_ctx.connectScreenContext.error_msg.len > 0) {
         const msg_box = dvui.box(@src(), .{}, .{
             .expand = .horizontal,
+            .corners = .round(5),
             .color_border = .{ .color = .fromHex("#FF0000") },
-            .color_fill = .{ .color = .fromHex("#ff6464")},
+            // .color_fill = .{ .color = .fromHex("#ff6464")},
+            .border = .all(1),
+            .margin = .all(3),
             .background = true
         });
         defer msg_box.deinit();

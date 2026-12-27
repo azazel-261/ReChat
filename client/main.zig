@@ -57,7 +57,7 @@ pub fn app_frame() !dvui.App.Result {
         switch (ui.get_app_context().state) {
             .CONNECT => ui.connect_screen.connect_screen(),
             .LOGIN => ui.login_screen.login_screen(),
-            else => null
+            .CHAT => ui.chat_screen.chat_screen()
         }
     ) |res| {
         return res;

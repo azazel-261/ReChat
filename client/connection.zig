@@ -16,8 +16,9 @@ pub const Connection = struct {
         const str = try data.serialize(allocator);
         defer allocator.free(str);
         
-        _ = try self.stream_writer.interface.write(str);
-        _ = try self.stream_writer.interface.write("\x00");
+        _ = try self.writer.interface.write(str);
+        _ = try self.writer.interface.write("\x00");
+        try self.writer.interface.flush();
     }
     
     pub fn init(allocator: std.mem.Allocator, io: std.Io, stream: std.Io.net.Stream) !Connection {
@@ -31,7 +32,7 @@ pub const Connection = struct {
         };
     }
 
-    pub fn deinit(self: *Connection, allocator: std.mem.Allocator, io: std.Io) void {
+    pub fn deinit(self: *const Connection, allocator: std.mem.Allocator, io: std.Io) void {
         self.stream.close(io);
         
         allocator.free(self.reader.interface.buffer);
@@ -43,7 +44,7 @@ pub const Connection = struct {
         const ip = std.Io.net.IpAddress.parse(ip_str, port) catch return error.InvalidIP;
 
         const stream = try ip.connect(io, .{
-            .mode = .stream
+            .mode = .stream,
         });
 
         return try init(allocator, io, stream);
@@ -90,4 +91,28 @@ pub fn listener_thread(conn: *Connection, context: *ListenerContext, allocator: 
     }
 
     context.active = false;
+}
+
+pub fn test_connection(allocator: std.mem.Allocator, io: std.Io, conn: *Connection, timeout: i32) bool {
+    var fds = [_]std.posix.pollfd{
+        .{
+            .fd = conn.stream.socket.handle,
+            .events = std.posix.POLL.IN,
+            .revents = 0,
+        }
+    };
+
+    conn.transmit(allocator, .{
+        .payload = .{
+            .heartbeat = .{}
+        }
+    }) catch return false;
+
+    io.sleep(.fromSeconds(1), .awake) catch return false;
+
+    const res = std.posix.poll(&fds, timeout) catch return false;
+
+    if(res <= 0) return false;
+
+    
 }

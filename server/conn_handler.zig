@@ -78,6 +78,7 @@ pub fn handle_message_create(msg: base.types.MsgCreatePayload, allocator: std.me
 }
 
 pub fn handle_incoming_data(data: []u8, allocator: std.mem.Allocator, conn: *Connection, io: std.Io, context: *server_context.ServerContext) !void {
+    std.debug.print("Incoming data: {s}\n", .{data});
     var exchange = try base.types.DataExchange.deserialize(allocator, data);
     defer exchange.deinit(allocator);
     const payload = exchange.payload;
@@ -101,9 +102,11 @@ pub fn handle_incoming_data(data: []u8, allocator: std.mem.Allocator, conn: *Con
                 .message = msg
             };
             context.server.?.broadcast_message(allocator, io, message);
+            conn.transmit(allocator, .{ .payload = .{ .acknowledge = .{} }}) catch return;
         },
         .msg_create => |msg| {
             try handle_message_create(msg, allocator, io, conn, context);
+            conn.transmit(allocator, .{ .payload = .{ .acknowledge = .{} }}) catch return;
         },
         else => {}
     }
@@ -111,6 +114,7 @@ pub fn handle_incoming_data(data: []u8, allocator: std.mem.Allocator, conn: *Con
 
 pub fn connection_handler_thread(allocator: std.mem.Allocator, conn: *Connection, io: std.Io, context: *server_context.ServerContext) void {
     var reader = &conn.stream_reader.interface;
+    std.debug.print("New connection created\n", .{});
     
     while(conn.*.active) {
         var allocating: std.Io.Writer.Allocating = .init(allocator);
@@ -122,7 +126,7 @@ pub fn connection_handler_thread(allocator: std.mem.Allocator, conn: *Connection
         const received_data: []u8 = allocating.written();
 
         if(handle_incoming_data(received_data, allocator, conn, io, context)) |_| {
-            conn.transmit(allocator, .{ .payload = .{ .acknowledge = .{} }}) catch break;
+            
         } else |err| {
             switch (err) {
                 base.types.SerializationError.MalformedData => {
@@ -175,5 +179,7 @@ pub fn connection_handler_thread(allocator: std.mem.Allocator, conn: *Connection
         };
         context.server.?.broadcast_message(allocator, io, message);
     }
+
+    std.debug.print("Connection terminated\n", .{});
     conn.*.active = false;
 }

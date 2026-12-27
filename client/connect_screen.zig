@@ -18,11 +18,13 @@ pub fn connect_screen() ?dvui.App.Result {
     dvui.labelNoFmt(@src(), "Server IP address: ", .{}, .{});
     const ip_entry = dvui.textEntry(@src(), .{ .scroll_vertical = false, .placeholder = "Ip (e.g. 127.0.0.1)" }, .{ .expand = .horizontal, .color_border = if (ctx.state_ctx.connectScreenCtx.ip_error) .{ .color = .fromHex("#FF0000") } else null });
     const ip = ip_entry.textGet();
+    const ip_entry_enter = ip_entry.enter_pressed;
     ip_entry.deinit();
 
     dvui.labelNoFmt(@src(), "Port: ", .{}, .{});
     const port_entry = dvui.textEntry(@src(), .{ .scroll_vertical = false, .placeholder = "Port (e.g. 4004)" }, .{ .expand = .horizontal, .color_border = if (ctx.state_ctx.connectScreenCtx.port_error) .{ .color = .fromHex("#FF0000") } else null });
     const port = port_entry.textGet();
+    const port_entry_enter = port_entry.enter_pressed;
     port_entry.deinit();
 
     if (ctx.state_ctx.connectScreenCtx.error_msg.len > 0) {
@@ -40,7 +42,7 @@ pub fn connect_screen() ?dvui.App.Result {
         dvui.label(@src(), "{s}", .{ctx.state_ctx.connectScreenCtx.error_msg}, .{});
     }
 
-    if (dvui.button(@src(), "Connect", .{}, .{ .expand = .horizontal })) {
+    if (dvui.button(@src(), "Connect", .{}, .{ .expand = .horizontal }) or ip_entry_enter or port_entry_enter) {
         ctx.state_ctx.connectScreenCtx.ip_error = false;
         ctx.state_ctx.connectScreenCtx.port_error = false;
         ctx.state_ctx.connectScreenCtx.error_msg = "";

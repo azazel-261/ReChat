@@ -71,7 +71,7 @@ pub const ExchangeError = error{
 
 pub fn handle_message_create(msg: base.types.MsgCreatePayload, allocator: std.mem.Allocator, io: std.Io, conn: *Connection, context: *server_context.ServerContext) !void {
     if(conn.userdata) |user| {
-        const message: base.types.Message = .{
+        const message: base.types.UserMessage = .{
             .author = user.username,
             .message = msg.message
         };
@@ -94,17 +94,17 @@ pub fn handle_incoming_data(data: []u8, allocator: std.mem.Allocator, conn: *Con
         },
         .register => |reg| {
             if(conn.userdata) |_| return ExchangeError.AlreadyRegistered;
+            const trimmed_name = std.mem.trim(u8, reg.username, &std.ascii.whitespace);
             conn.userdata = .{
-                .username = try allocator.dupe(u8, reg.username)
+                .username = try allocator.dupe(u8, trimmed_name)
             };
             conn.transmit(allocator, .{ .payload = .{ .acknowledge = .{} }}) catch return;
             var buffer: [1024]u8 = undefined;
-            const msg = std.mem.print(&buffer, "User {s} connected", .{reg.username}) catch return;
-            const message: base.types.Message = .{
-                .author = @constCast("server"),
+            const msg = std.mem.print(&buffer, "User {s} connected", .{trimmed_name}) catch return;
+            const message: base.types.ServerMessage = .{
                 .message = msg
             };
-            context.server.?.broadcast_message(allocator, io, message);
+            context.server.?.broadcast_server_message(allocator, io, message);
         },
         .msg_create => |msg| {
             try handle_message_create(msg, allocator, io, conn, context);
@@ -177,11 +177,10 @@ pub fn connection_handler_thread(allocator: std.mem.Allocator, conn: *Connection
     if(conn.userdata) |usr| {
         var buffer: [1024]u8 = undefined;
         const msg = std.mem.print(&buffer, "User {s} disconnected!", .{usr.username}) catch return;
-        const message: base.types.Message = .{
-            .author = @constCast("server"),
+        const message: base.types.ServerMessage = .{
             .message = msg
         };
-        context.server.?.broadcast_message(allocator, io, message);
+        context.server.?.broadcast_server_message(allocator, io, message);
     }
 
     std.debug.print("Connection terminated\n", .{});

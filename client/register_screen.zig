@@ -17,11 +17,12 @@ pub fn register_screen() ?dvui.App.Result {
     dvui.labelNoFmt(@src(), "Name:", .{}, .{});
     const name_entry = dvui.textEntry(@src(), .{ .placeholder = "Username" }, .{ .expand = .horizontal, .label = .{ .text = "Name" }, .color_border = if (ctx.state_ctx.registerScreenCtx.name_error) .fromHex("#FF0000") else null });
 
+    const name_entry_enter = name_entry.enter_pressed;
     const username = name_entry.textGet();
 
     name_entry.deinit();
 
-    if (dvui.button(@src(), "Continue", .{}, .{ .expand = .horizontal })) {
+    if (dvui.button(@src(), "Continue", .{}, .{ .expand = .horizontal }) or name_entry_enter) {
         register: {
             ctx.state_ctx.registerScreenCtx.name_error = false;
             if (username.len <= 0) {

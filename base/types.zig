@@ -29,6 +29,14 @@ pub const MsgBroadcastPayload = struct {
     }
 };
 
+pub const ServerMsgBroadcastPayload = struct {
+    message: []u8,
+
+    pub fn deinit(self: *const ServerMsgBroadcastPayload, allocator: std.mem.Allocator) void {
+        allocator.free(self.message);
+    }
+};
+
 pub const AcknowledgePayload = struct {};
 
 pub const HeartbeatPayload = struct {};
@@ -48,6 +56,7 @@ pub const ExchangePayload = union(enum) {
     register: RegisterPayload,
     msg_create: MsgCreatePayload,
     msg_broadcast: MsgBroadcastPayload,
+    server_msg_broadcast: ServerMsgBroadcastPayload,
 
     pub fn deinit(self: *const ExchangePayload, allocator: std.mem.Allocator) void {
         switch (self.*) {
@@ -56,6 +65,7 @@ pub const ExchangePayload = union(enum) {
             .register => |*reg| reg.*.deinit(allocator),
             .msg_create => |*msgc| msgc.*.deinit(allocator),
             .msg_broadcast => |*msgb| msgb.*.deinit(allocator),
+            .server_msg_broadcast => |*sb| sb.*.deinit(allocator),
             .err => |*err| err.*.deinit(allocator)
         }
     }
@@ -76,11 +86,31 @@ pub const DataExchange = struct {
     }
 };
 
-pub const Message = struct {
+pub const Message = union(enum) {
+    server_message: ServerMessage,
+    user_message: UserMessage,
+
+    pub fn deinit(self: *const Message, allocator: std.mem.Allocator) void {
+        switch (self.*) {
+            .server_message => |*s| s.deinit(allocator),
+            .user_message => |*u| u.deinit(allocator)
+        }
+    }
+};
+
+pub const ServerMessage = struct {
+    message: []u8,
+
+    pub fn deinit(self: *const ServerMessage, allocator: std.mem.Allocator) void {
+        allocator.free(self.message);
+    }
+};
+
+pub const UserMessage = struct {
     author: []u8,
     message: []u8,
 
-    pub fn deinit(self: *const Message, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *const UserMessage, allocator: std.mem.Allocator) void {
         allocator.free(self.author);
         allocator.free(self.message);
     }

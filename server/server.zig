@@ -71,9 +71,10 @@ pub const Server = struct {
         }
     }
 
-    pub fn broadcast_message(self: *Server, allocator: std.mem.Allocator, io: std.Io, message: base.types.Message) void {
+    pub fn broadcast_message(self: *Server, allocator: std.mem.Allocator, io: std.Io, message: base.types.UserMessage) void {
         self.thread_arr_lock.lock(io) catch return;
         
+        const msg = std.mem.trim(u8, message.message, &std.ascii.whitespace);
         for(self.threads.items) |conn_thread| {
             if(!conn_thread.data.active) continue;
             
@@ -81,6 +82,24 @@ pub const Server = struct {
                 .payload = .{
                     .msg_broadcast = .{
                         .author = message.author,
+                        .message = @constCast(msg)
+                    }
+                }
+            }) catch continue;
+        }
+        
+        self.thread_arr_lock.unlock(io);
+    }
+
+    pub fn broadcast_server_message(self: *Server, allocator: std.mem.Allocator, io: std.Io, message: base.types.ServerMessage) void {
+        self.thread_arr_lock.lock(io) catch return;
+        
+        for(self.threads.items) |conn_thread| {
+            if(!conn_thread.data.active) continue;
+            
+            conn_thread.data.transmit(allocator, .{
+                .payload = .{
+                    .server_msg_broadcast = .{
                         .message = message.message
                     }
                 }

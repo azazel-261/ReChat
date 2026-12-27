@@ -4,6 +4,8 @@ const ui = @import("ui.zig");
 const base = @import("RCBase");
 const connection = @import("connection.zig");
 
+const message_history_size = 50;
+
 pub const ChatScreenContext = struct {
     messages: std.ArrayList(base.types.Message),
     messages_lock: std.Io.Mutex = .init,
@@ -11,7 +13,7 @@ pub const ChatScreenContext = struct {
 
     pub fn init(allocator: std.mem.Allocator) !ChatScreenContext {
         return .{
-            .messages = try std.ArrayList(base.types.Message).initCapacity(allocator, 0)
+            .messages = try .initCapacity(allocator, 0)
         };
     }
     pub fn deinit(self: *ChatScreenContext, allocator: std.mem.Allocator) void {
@@ -43,7 +45,10 @@ pub fn chat_screen() ?dvui.App.Result {
     });
     ctx.state_ctx.chatScreenCtx.messages_lock.lock(dvui.App.main_init.?.io) catch {};
     for(ctx.state_ctx.chatScreenCtx.messages.items, 0..) |msg, i| {
-        message_box(msg, i);
+        switch (msg) {
+            .user_message => |user_msg| message_box(user_msg, i),
+            .server_message => |server_msg| server_message_box(server_msg, i)
+        }
     }
     ctx.state_ctx.chatScreenCtx.messages_lock.unlock(dvui.App.main_init.?.io);
     message_container.deinit();
@@ -87,7 +92,7 @@ pub fn chat_screen() ?dvui.App.Result {
     return .ok;
 }
 
-fn message_box(message: base.types.Message, index: usize) void {
+fn message_box(message: base.types.UserMessage, index: usize) void {
     const container = dvui.box(@src(), .{}, .{
         .expand = .horizontal,
         .color_border = .fromHex("#5757cf"),
@@ -107,6 +112,25 @@ fn message_box(message: base.types.Message, index: usize) void {
     });
 }
 
+fn server_message_box(message: base.types.ServerMessage, index: usize) void {
+    const container = dvui.box(@src(), .{}, .{
+        .expand = .horizontal,
+        .color_border = .fromHex("#5757cf"),
+        .background = true,
+        .color_fill = .fromHex("#aaaaff"),
+        .border = .all(1),
+        .corners = .round(3),
+        .margin = .all(5),
+        .id_extra = index
+    });
+    defer container.deinit();
+
+    dvui.label(@src(), "{s}", .{message.message}, .{
+        .id_extra = index,
+        .gravity_x = 0.5
+    });
+}
+
 pub fn ui_handle_incoming_data(data: []u8) !void {
     const ctx = ui.get_app_context();
     const exch = try base.types.DataExchange.deserialize(ctx.allocator, data);
@@ -115,10 +139,29 @@ pub fn ui_handle_incoming_data(data: []u8) !void {
     switch (exch.payload) {
         .msg_broadcast => |msg| {
             ctx.state_ctx.chatScreenCtx.messages_lock.lock(dvui.App.main_init.?.io) catch {};
-            try ctx.state_ctx.chatScreenCtx.messages.append(ctx.allocator, .{
+
+            if(ctx.state_ctx.chatScreenCtx.messages.items.len >= message_history_size) {
+                ctx.state_ctx.chatScreenCtx.messages.items[0].deinit(ctx.allocator);
+                _ = ctx.state_ctx.chatScreenCtx.messages.orderedRemove(0);
+            }
+            try ctx.state_ctx.chatScreenCtx.messages.append(ctx.allocator, .{ .user_message = .{
                 .author = try ctx.allocator.dupe(u8, msg.author),
                 .message = try ctx.allocator.dupe(u8, msg.message)
-            });
+            } });
+
+            ctx.state_ctx.chatScreenCtx.messages_lock.unlock(dvui.App.main_init.?.io);
+        },
+        .server_msg_broadcast => |server_msg| {
+            ctx.state_ctx.chatScreenCtx.messages_lock.lock(dvui.App.main_init.?.io) catch {};
+
+            if(ctx.state_ctx.chatScreenCtx.messages.items.len >= message_history_size) {
+                ctx.state_ctx.chatScreenCtx.messages.items[0].deinit(ctx.allocator);
+                _ = ctx.state_ctx.chatScreenCtx.messages.orderedRemove(0);
+            }
+            try ctx.state_ctx.chatScreenCtx.messages.append(ctx.allocator, .{ .server_message = .{
+                .message = try ctx.allocator.dupe(u8, server_msg.message)
+            } });
+
             ctx.state_ctx.chatScreenCtx.messages_lock.unlock(dvui.App.main_init.?.io);
         },
         else => {}

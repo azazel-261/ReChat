@@ -15,6 +15,8 @@ pub const dvui_app: dvui.App = .{ .config = .{
         .title = "ReChat client",
         .app = "ReChatClientUI",
         .org = "org.zya.rechat",
+
+        .window_init_options = .{ .theme = dvui.Theme.builtin.adwaita_light }
     },
 }, .frameFn = app_frame, .initFn = app_init, .deinitFn = app_deinit };
 

@@ -54,7 +54,7 @@ pub fn app_frame() !dvui.App.Result {
     });
     defer bg.deinit();
     
-    if(ui.connect_screen()) |scr| {
+    if(ui.connect_screen.connect_screen()) |scr| {
         return scr;
     }
     return .ok;

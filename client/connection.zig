@@ -15,6 +15,8 @@ pub const Connection = struct {
     pub fn transmit(self: *Connection, allocator: std.mem.Allocator, data: base.types.DataExchange) !void {
         const str = try data.serialize(allocator);
         defer allocator.free(str);
+
+        std.debug.print("Dispatching: {s}\n", .{str});
         
         _ = try self.writer.interface.write(str);
         _ = try self.writer.interface.write("\x00");
@@ -48,6 +50,19 @@ pub const Connection = struct {
         });
 
         return try init(allocator, io, stream);
+    }
+
+    pub fn check_for_data(self: *const Connection, timeout: i32) bool {
+        var fds = [_]std.posix.pollfd{
+            .{
+                .fd = self.stream.socket.handle,
+                .events = std.posix.POLL.IN,
+                .revents = 0,
+            }   
+        };
+        const res = std.posix.poll(&fds, timeout) catch return false;
+
+        return res > 0;
     }
 };
 
@@ -94,13 +109,14 @@ pub fn listener_thread(conn: *Connection, context: *ListenerContext, allocator: 
 }
 
 pub fn test_connection(allocator: std.mem.Allocator, io: std.Io, conn: *Connection, timeout: i32) bool {
-    var fds = [_]std.posix.pollfd{
-        .{
-            .fd = conn.stream.socket.handle,
-            .events = std.posix.POLL.IN,
-            .revents = 0,
+    while(true) {
+        const res = conn.check_for_data(0);
+        if(!res) {
+            std.debug.print("Nothing else to discard from stream\n", .{});
+            break;
         }
-    };
+        std.debug.print("Discarded: {s}\n", .{(conn.reader.interface.takeDelimiter(0) catch return false) orelse break});
+    }
 
     conn.transmit(allocator, .{
         .payload = .{
@@ -108,11 +124,21 @@ pub fn test_connection(allocator: std.mem.Allocator, io: std.Io, conn: *Connecti
         }
     }) catch return false;
 
-    io.sleep(.fromSeconds(1), .awake) catch return false;
+    io.sleep(.fromMilliseconds(timeout), .awake) catch return false;
 
-    const res = std.posix.poll(&fds, timeout) catch return false;
+    std.debug.print("Checking for data...\n", .{});
 
-    if(res <= 0) return false;
+    if(!conn.check_for_data(timeout)) {
+        std.debug.print("No more data received!\n", .{});
+        return false;
+    }
 
-    
+    const data = (conn.reader.interface.takeDelimiter(0) catch return false) orelse return false;
+    std.debug.print("Received data: {s}\n", .{data});
+
+    const exch = base.types.DataExchange.deserialize(allocator, data) catch return false;
+    defer exch.deinit(allocator);
+    return exch.payload == .heartbeat;
 }
+
+pub fn wait_for_ack() !void {}

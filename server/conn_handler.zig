@@ -34,6 +34,8 @@ pub const Connection = struct {
     pub fn transmit(self: *Connection, allocator: std.mem.Allocator, data: base.types.DataExchange) !void {
         const str = try data.serialize(allocator);
         defer allocator.free(str);
+
+        std.debug.print("Dispatching: {s}\n", .{str});
         
         _ = try self.stream_writer.interface.write(str);
         _ = try self.stream_writer.interface.write("\x00");
@@ -115,6 +117,7 @@ pub fn handle_incoming_data(data: []u8, allocator: std.mem.Allocator, conn: *Con
 pub fn connection_handler_thread(allocator: std.mem.Allocator, conn: *Connection, io: std.Io, context: *server_context.ServerContext) void {
     var reader = &conn.stream_reader.interface;
     std.debug.print("New connection created\n", .{});
+    conn.transmit(allocator, .{ .payload = .{ .acknowledge = .{} }}) catch return;
     
     while(conn.*.active) {
         var allocating: std.Io.Writer.Allocating = .init(allocator);
@@ -125,6 +128,7 @@ pub fn connection_handler_thread(allocator: std.mem.Allocator, conn: *Connection
         
         const received_data: []u8 = allocating.written();
 
+        
         if(handle_incoming_data(received_data, allocator, conn, io, context)) |_| {
             
         } else |err| {

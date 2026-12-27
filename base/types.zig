@@ -6,7 +6,7 @@ pub const SerializationError = error{ MalformedData };
 pub const RegisterPayload = struct {
     username: []u8,
 
-    pub fn deinit(self: *RegisterPayload, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *const RegisterPayload, allocator: std.mem.Allocator) void {
         allocator.free(self.username);
     }
 };
@@ -14,7 +14,7 @@ pub const RegisterPayload = struct {
 pub const MsgCreatePayload = struct {
     message: []u8,
 
-    pub fn deinit(self: *MsgCreatePayload, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *const MsgCreatePayload, allocator: std.mem.Allocator) void {
         allocator.free(self.message);
     }
 };
@@ -23,7 +23,7 @@ pub const MsgBroadcastPayload = struct {
     author: []u8,
     message: []u8,
     
-    pub fn deinit(self: *MsgBroadcastPayload, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *const MsgBroadcastPayload, allocator: std.mem.Allocator) void {
         allocator.free(self.author);
         allocator.free(self.message);
     }
@@ -36,7 +36,7 @@ pub const HeartbeatPayload = struct {};
 pub const ErrorPayload = struct {
     description: []u8,
 
-    pub fn deinit(self: *ErrorPayload, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *const ErrorPayload, allocator: std.mem.Allocator) void {
         allocator.free(self.description);
     }
 };
@@ -49,7 +49,7 @@ pub const ExchangePayload = union(enum) {
     msg_create: MsgCreatePayload,
     msg_broadcast: MsgBroadcastPayload,
 
-    pub fn deinit(self: *ExchangePayload, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *const ExchangePayload, allocator: std.mem.Allocator) void {
         switch (self.*) {
             .acknowledge => {},
             .heartbeat => {},
@@ -71,7 +71,7 @@ pub const DataExchange = struct {
         return (json.parseFromSliceLeaky(DataExchange, allocator,  data, .{}) catch return SerializationError.MalformedData);
     }
 
-    pub fn deinit(self: *DataExchange, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *const DataExchange, allocator: std.mem.Allocator) void {
         self.payload.deinit(allocator);
     }
 };

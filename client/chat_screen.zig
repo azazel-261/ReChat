@@ -38,7 +38,8 @@ pub fn chat_screen() ?dvui.App.Result {
     defer main.deinit();
 
     const message_container = dvui.scrollArea(@src(), .{}, .{
-        .expand = .both
+        .expand = .both,
+        .max_size_content = .height(dvui.windowRect().h * 0.7)
     });
     ctx.state_ctx.chatScreenCtx.messages_lock.lock(dvui.App.main_init.?.io) catch {};
     for(ctx.state_ctx.chatScreenCtx.messages.items, 0..) |msg, i| {
@@ -54,7 +55,7 @@ pub fn chat_screen() ?dvui.App.Result {
         .break_lines = true,
     }, .{
         .expand = .horizontal,
-        .max_size_content = .height(100),
+        .max_size_content = .height(dvui.windowRect().h * 0.2),
     });
     const entry_id = message_entry.data().id;
 

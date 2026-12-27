@@ -42,7 +42,11 @@ pub fn app_deinit(win: *dvui.Window) void {
 }
 
 pub fn app_frame() !dvui.App.Result {
-    const bg = dvui.box(@src(), .{}, .{ .expand = .both, .background = true });
+    const bg = dvui.box(@src(), .{}, .{ 
+        .expand = .both,
+        .background = true,
+        .max_size_content = .height(dvui.windowRect().h)
+    });
     defer bg.deinit();
 
     if (switch (ui.get_app_context().state) {

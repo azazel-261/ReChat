@@ -137,7 +137,7 @@ pub fn ui_handle_incoming_data(data: []u8) !void {
     defer exch.deinit(ctx.allocator);
 
     switch (exch.payload) {
-        .msg_broadcast => |msg| {
+        .user_msg_broadcast => |msg| {
             ctx.state_ctx.chatScreenCtx.messages_lock.lock(dvui.App.main_init.?.io) catch {};
 
             if(ctx.state_ctx.chatScreenCtx.messages.items.len >= message_history_size) {
@@ -187,4 +187,7 @@ pub fn ui_listener_thread() void {
     }
 
     ctx.state_ctx.chatScreenCtx.conn_active = false;
+    ctx.state_ctx.chatScreenCtx.deinit(ctx.allocator);
+    ctx.state_ctx = .{ .connectScreenCtx = .{ .error_msg = "Connection terminated" } };
+    ctx.state = .CONNECT;
 }

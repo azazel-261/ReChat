@@ -15,6 +15,12 @@ pub fn connect_screen() ?dvui.App.Result {
     const main = dvui.box(@src(), .{ .dir = .vertical }, .{ .padding = .{ .h = 10, .w = 10, .x = 10, .y = 10 }, .expand = .horizontal, .gravity_y = 0.5 });
 
     defer main.deinit();
+    dvui.labelNoFmt(@src(), "ReChat GUI v0.0.2", .{}, .{
+        .font = .{
+            .size = 24
+        }
+    });
+
     dvui.labelNoFmt(@src(), "Server IP address: ", .{}, .{});
     const ip_entry = dvui.textEntry(@src(), .{ .scroll_vertical = false, .placeholder = "Ip (e.g. 127.0.0.1)" }, .{ .expand = .horizontal, .color_border = if (ctx.state_ctx.connectScreenCtx.ip_error) .{ .color = .fromHex("#FF0000") } else null });
     const ip = ip_entry.textGet();

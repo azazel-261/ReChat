@@ -19,11 +19,11 @@ pub const MsgCreatePayload = struct {
     }
 };
 
-pub const MsgBroadcastPayload = struct {
+pub const UserMsgBroadcastPayload = struct {
     author: []u8,
     message: []u8,
     
-    pub fn deinit(self: *const MsgBroadcastPayload, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *const UserMsgBroadcastPayload, allocator: std.mem.Allocator) void {
         allocator.free(self.author);
         allocator.free(self.message);
     }
@@ -55,7 +55,7 @@ pub const ExchangePayload = union(enum) {
     err: ErrorPayload,
     register: RegisterPayload,
     msg_create: MsgCreatePayload,
-    msg_broadcast: MsgBroadcastPayload,
+    user_msg_broadcast: UserMsgBroadcastPayload,
     server_msg_broadcast: ServerMsgBroadcastPayload,
 
     pub fn deinit(self: *const ExchangePayload, allocator: std.mem.Allocator) void {
@@ -64,7 +64,7 @@ pub const ExchangePayload = union(enum) {
             .heartbeat => {},
             .register => |*reg| reg.*.deinit(allocator),
             .msg_create => |*msgc| msgc.*.deinit(allocator),
-            .msg_broadcast => |*msgb| msgb.*.deinit(allocator),
+            .user_msg_broadcast => |*ub| ub.*.deinit(allocator),
             .server_msg_broadcast => |*sb| sb.*.deinit(allocator),
             .err => |*err| err.*.deinit(allocator)
         }

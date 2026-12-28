@@ -80,7 +80,7 @@ pub const Server = struct {
             
             conn_thread.data.transmit(allocator, .{
                 .payload = .{
-                    .msg_broadcast = .{
+                    .user_msg_broadcast = .{
                         .author = message.author,
                         .message = @constCast(msg)
                     }

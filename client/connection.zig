@@ -73,48 +73,6 @@ pub const Connection = struct {
     }
 };
 
-pub fn handle_incoming_data(data: []u8, allocator: std.mem.Allocator, io: std.Io) !void {
-    var exchange = try base.types.DataExchange.deserialize(allocator, data);
-    defer exchange.deinit(allocator);
-
-    main.stdout_lock.lock(io) catch return;
-    switch (exchange.payload) {
-        .err => |err| {
-            std.debug.print("Server returned error: {s}\n", .{err.description});
-        },
-        .msg_broadcast => |msg| {
-            std.debug.print("<{s}> {s}\n", .{ msg.author, msg.message });
-        },
-        else => {},
-    }
-    main.stdout_lock.unlock(io);
-}
-
-pub fn listener_thread(conn: *Connection, context: *ListenerContext, allocator: std.mem.Allocator, io: std.Io) void {
-    var reader = &conn.reader.interface;
-
-    while (context.active) {
-        var allocating: std.Io.Writer.Allocating = .init(allocator);
-        defer allocating.deinit();
-
-        _ = reader.streamDelimiter(&allocating.writer, 0) catch |err| {
-            std.debug.print("Reader error: {}\n", .{err});
-            break;
-        };
-
-        reader.toss(1);
-
-        const received_data = allocating.written();
-
-        handle_incoming_data(@constCast(received_data), allocator, io) catch |err| {
-            std.debug.print("Deserialization error: {}\n", .{err});
-            break;
-        };
-    }
-
-    context.active = false;
-}
-
 pub fn test_connection(allocator: std.mem.Allocator, io: std.Io, conn: *Connection, timeout: i32) bool {
     while (true) {
         const res = conn.check_for_data(0);
